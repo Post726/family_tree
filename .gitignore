@@ -1,0 +1,9 @@
+.deps/
+__pycache__/
+*.py[cod]
+.env
+*.sqlite3
+data/
+media/
+backups/
+.venv/

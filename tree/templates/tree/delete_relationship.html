@@ -1,0 +1,1 @@
+{% extends 'tree/base.html' %}{% block content %}<h1>Delete relationship?</h1><p>{{ relationship }}</p><form method="post">{% csrf_token %}<button>Delete relationship</button> <a href="{% url 'relationships' %}">Cancel</a></form>{% endblock %}

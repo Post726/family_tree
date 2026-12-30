@@ -1,0 +1,1 @@
+{% extends 'tree/base.html' %}{% block content %}<h1>Delete {{ person.name }}?</h1><p>This permanently deletes this person and all their parent and partner relationships.</p><form method="post">{% csrf_token %}<button>Delete person</button> <a href="{% url 'person' person.pk %}">Cancel</a></form>{% endblock %}
