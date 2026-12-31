@@ -48,7 +48,8 @@
     const positions = new Map();
     const parentIds = new Map(data.people.map(person => [person.id, []]));
     for (const edge of data.parentages) parentIds.get(edge.child).push(edge.parent);
-    for (const [rank, row] of [...generations].sort((a, b) => a[0] - b[0])) {
+    let previousBottom = null;
+    for (const [, row] of [...generations].sort((a, b) => a[0] - b[0])) {
       const meanParentX = person => {
         const xs = parentIds.get(person.id).filter(id => coordinates.has(id)).map(id => coordinates.get(id));
         return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
@@ -71,12 +72,30 @@
           }
         }
       }
+      const cardHeight = person => {
+        const nameLines = Math.max(1, Math.ceil(Array.from(person.name).length / 10));
+        const dateLines = person.birth || person.death ? 1 : 0;
+        return Math.max(52, (nameLines + dateLines) * 16 + 18);
+      };
+      const rowAbove = Math.max(...arranged.map(person => cardHeight(person) / 2 + (person.thumbnail ? 76 : 0)));
+      const rowBelow = Math.max(...arranged.map(person => cardHeight(person) / 2));
+      const rowY = previousBottom === null ? rowAbove : previousBottom + 90 + rowAbove;
+      previousBottom = rowY + rowBelow;
       arranged.forEach((person, index) => {
         const years = person.birth && person.death ? `${person.birth.slice(0, 4)} – ${person.death.slice(0, 4)}` : person.birth ? `b. ${person.birth.slice(0, 4)}` : person.death ? `d. ${person.death.slice(0, 4)}` : '';
-        const x = (index - (arranged.length - 1) / 2) * 215;
+        const x = (index - (arranged.length - 1) / 2) * 235;
+        const height = cardHeight(person);
         coordinates.set(person.id, x);
-        positions.set(person.id, {x, y: rank * 150});
-        elements.push({data: {id: `p${person.id}`, label: years ? `${person.name}\n${years}` : person.name, personId: person.id}, position: positions.get(person.id), classes: data.foci.includes(person.id) ? 'person focal' : 'person'});
+        positions.set(person.id, {x, y: rowY});
+        const classes = ['person'];
+        if (data.foci.includes(person.id)) classes.push('focal');
+        for (const [side, offset] of [['left', -90], ['right', 90]]) {
+          elements.push({data: {id: `tail-${side}-${person.id}`}, position: {x: x + offset, y: rowY}, classes: `ribbon-tail ${side}`, selectable: false, grabbable: false});
+        }
+        if (person.thumbnail) {
+          elements.push({data: {id: `portrait-${person.id}`, personId: person.id, thumbnail: person.thumbnail}, position: {x, y: rowY - height / 2 - 37}, classes: 'portrait', grabbable: false});
+        }
+        elements.push({data: {id: `p${person.id}`, label: years ? `${person.name}\n${years}` : person.name, personId: person.id, height}, position: positions.get(person.id), classes: classes.join(' '), grabbable: false});
       });
     }
     elements.push(...buildFamilyConnections(data.parentages, data.partnerships, positions, new Map(data.people.map(person => [person.id, person.name]))));
@@ -86,7 +105,11 @@
     container: graph, elements: makeElements(data),
     layout: {name: 'preset', fit: false}, minZoom: .15, maxZoom: 2,
     style: [
-      {selector: 'node.person', style: {'shape': 'round-rectangle', 'width': 165, 'height': 70, 'background-color': '#e1e9dc', 'border-width': 1.5, 'border-color': '#71876f', 'label': 'data(label)', 'font-family': 'system-ui, sans-serif', 'font-size': 13, 'color': '#26352a', 'text-wrap': 'wrap', 'text-max-width': 150, 'text-valign': 'center', 'text-halign': 'center'}},
+      {selector: 'node.person', style: {'shape': 'round-rectangle', 'width': 168, 'height': 'data(height)', 'background-color': '#c5d9bf', 'border-width': 0, 'label': 'data(label)', 'font-family': 'system-ui, sans-serif', 'font-size': 13, 'font-weight': 600, 'color': '#26352a', 'text-wrap': 'wrap', 'text-overflow-wrap': 'anywhere', 'text-max-width': 146, 'text-valign': 'center', 'text-halign': 'center', 'z-index': 3}},
+      {selector: 'node.ribbon-tail', style: {'shape': 'polygon', 'width': 26, 'height': 44, 'background-color': '#93ad8d', 'events': 'no', 'z-index': 1}},
+      {selector: 'node.ribbon-tail.left', style: {'shape-polygon-points': '-1 -1 1 -1 1 1 -1 1 -0.45 0'}},
+      {selector: 'node.ribbon-tail.right', style: {'shape-polygon-points': '-1 -1 1 -1 0.45 0 1 1 -1 1'}},
+      {selector: 'node.portrait', style: {'shape': 'ellipse', 'width': 86, 'height': 86, 'background-color': '#e1e9dc', 'background-image': 'data(thumbnail)', 'background-fit': 'cover', 'border-width': 1.5, 'border-color': '#71876f', 'z-index': 2}},
       {selector: 'node.junction', style: {'width': 1, 'height': 1, 'opacity': 0, 'events': 'no'}},
       {selector: 'node.focal', style: {'border-width': 3, 'border-color': '#a6573d', 'background-color': '#d2e1cd'}},
       {selector: 'node.person:selected', style: {'border-width': 3, 'border-color': '#8c432f'}},
@@ -184,7 +207,7 @@
     if (foci.has(id)) foci.delete(id); else foci.add(id);
     refreshTree();
   }
-  cy.on('tap', 'node.person', event => {
+  cy.on('tap', 'node.person, node.portrait', event => {
     const original = event.originalEvent;
     if (original && (original.ctrlKey || original.metaKey)) toggleFocus(event.target.data('personId'));
     else selectPerson(event.target.data('personId'));

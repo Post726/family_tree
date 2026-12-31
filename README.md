@@ -1,8 +1,8 @@
 # Family tree ? development foundation
 
-This repository is an **incomplete development implementation** of `FAMILY_TREE_REQUIREMENTS.md`. It is not ready for production or internet exposure. Do not enter sensitive family information yet. There is no rate limiting, production deployment, private image handling, or PDF export. The registration form also exposes whether a username is already in use.
+This repository is an **incomplete development implementation** of `FAMILY_TREE_REQUIREMENTS.md`. It is not ready for production or internet exposure. Do not enter sensitive family information yet. There is no rate limiting, production deployment, or PDF export. The registration form also exposes whether a username is already in use.
 
-Implemented so far: Django accounts with inactive registrations, administrative activation, person records and partial dates, parentage and partnerships, relationship editing, a searchable people list, and linked person pages. All logged-in active users can read and edit every record, including medical history. Django's administration can enable or disable accounts and its user action can revoke selected users' current database sessions. Administrators can remove a pending user to reject the request. Disabling an account blocks its existing sessions on the next request.
+Implemented so far: Django accounts with inactive registrations, administrative activation, person records and partial dates, parentage and partnerships, relationship editing, a searchable people list, linked person pages, and private photo uploads. All logged-in active users can read and edit every record, including medical history and photos. Django's administration can enable or disable accounts and its user action can revoke selected users' current database sessions. Administrators can remove a pending user to reject the request. Disabling an account blocks its existing sessions on the next request.
 
 ## Local development only
 
@@ -43,7 +43,15 @@ python manage.py createsuperuser
 
 The new database starts empty, including accounts. Keep `DATA_DIR` set when starting the app; the existing database is not changed by these commands. Save the printed value with `printf '%s\n' "$DATA_DIR"` if you want to reuse the same directory in a later terminal. The secret key remains at `data/secret_key` unless `SECRET_KEY_FILE` is set separately.
 
-On the Family tree page, use **Link myself to a person** to choose your own default focal person. When linked, the initial view includes that person's ancestors, descendants and their immediate partners. Without a link, the initial view shows everyone. Ctrl-click a person (Command-click on Mac) to add or remove a focal person; clearing all focal people shows everyone. Click a person for details and a link to their full record. On touch devices, tap a person and use the focal action in their details. Drag to pan and scroll or pinch to zoom. With the tree focused, the arrow keys pan, + and − zoom, 0 fits the tree, C centers the focal people, and A and D toggle ancestors and descendants. Tab to the keyboard person selector for an alternative to clicking nodes; relationship descriptions are available to screen readers. The **Tree shortcuts** disclosure on the page lists these controls. Photos are not yet implemented.
+On the Family tree page, use **Link myself to a person** to choose your own default focal person. When linked, the initial view includes that person's ancestors, descendants and their immediate partners. Without a link, the initial view shows everyone. Ctrl-click a person (Command-click on Mac) to add or remove a focal person; clearing all focal people shows everyone. Click a person for details and a link to their full record. On touch devices, tap a person and use the focal action in their details. Drag to pan and scroll or pinch to zoom. With the tree focused, the arrow keys pan, + and − zoom, 0 fits the tree, C centers the focal people, and A and D toggle ancestors and descendants. Tab to the keyboard person selector for an alternative to clicking nodes; relationship descriptions are available to screen readers. The **Tree shortcuts** disclosure on the page lists these controls.
+
+### Photos
+
+Run `python manage.py migrate` to add the photo and thumbnail-framing fields. On a person's page, upload photos individually, choose a primary photo, or delete a photo after confirmation. After upload, adjust the circular thumbnail with the preview, position sliders, and zoom slider; use **Adjust thumbnail** to change it later. The full stored photo is unaffected by framing. The first photo becomes primary; deleting a primary photo promotes the oldest remaining photo. Primary thumbnails appear on ribbon-style tree cards. All approved users can view and edit all photos. Photo and thumbnail URLs require an active, authenticated account.
+
+The app accepts JPEG and non-animated PNG images of up to 5 MiB and 20 megapixels. It validates file contents, applies EXIF orientation, strips metadata and color profiles, and re-encodes the image (JPEG quality 90 or RGBA PNG). The uploaded original is not retained. Round 256-pixel PNG thumbnails are generated and cached on demand from the saved framing settings. Photos and cached thumbnails are stored under `DATA_DIR/photos` with generated filenames, outside static files. Restrict access to that directory and include it with the SQLite database in protected backups. A database restore without the corresponding photos will leave missing images.
+
+Photo files are removed after the database deletion commits. If the filesystem rejects removal, the app logs a generic warning and the operator must remove the orphan from private storage. An unexpected process or storage failure can also leave an orphan; file/database reconciliation and a tested backup/restore procedure remain outstanding.
 
 ### Load a family seed
 
@@ -61,12 +69,12 @@ Children with multiple visible recorded parents branch from a shared parent line
 
 ## Outstanding work
 
-- Implement persistent cross-process registration and login throttling, generic registration responses, production cookie/proxy settings, deployment checks, and review all security requirements.
-- Add private validated image uploads, thumbnails, primary selection, authorized serving and deletion.
-- Improve the tree layout for complex partner relationships, add person photos, and validate large-tree performance and accessibility.
-- Implement authorized WeasyPrint PDF export with explicit sensitive-field options, a restricted resource fetcher, pagination, and tests.
-- Add Docker Compose, a non-root production image with pinned dependencies and PDF libraries, localhost binding, TLS proxy instructions, configuration validation, and storage initialization.
-- Finish backup/restore tooling and tests, migration/upgrade guidance, operational security documentation, and broader acceptance tests.
-- Relationship validation currently runs in forms/admin, but direct ORM writes can bypass it, and concurrent writes are not serialized for cycle checking. Harden this before accepting real data.
+1. Implement persistent cross-process registration and login throttling, generic registration responses, production cookie/proxy settings, deployment checks, and review all security requirements.
+2. Verify photo uploads and thumbnails in desktop and mobile browsers, add file/database reconciliation, and test backup and restoration of photos.
+3. Improve the tree layout for complex partner relationships and validate large-tree performance and accessibility.
+4. Implement authorized WeasyPrint PDF export with explicit sensitive-field options, a restricted resource fetcher, pagination, and tests.
+5. Add Docker Compose, a non-root production image with pinned dependencies and PDF libraries, localhost binding, TLS proxy instructions, configuration validation, and storage initialization.
+6. Finish backup/restore tooling and tests, migration/upgrade guidance, operational security documentation, and broader acceptance tests.
+7. Harden relationship validation: direct ORM writes can bypass it, and concurrent writes are not serialized for cycle checking.
 
-No deployment, backup restore, image, PDF, or full browser acceptance tests have yet been performed.
+No deployment, backup restore, PDF, or full browser acceptance tests have yet been performed.

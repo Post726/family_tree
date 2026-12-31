@@ -4,14 +4,15 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const buildFamilyConnections = require('../static/tree/js/family-connections.js');
 
-function setup() {
+function setup(overrides = {}) {
   const data = {
     foci: [], ancestors: true, descendants: true, show_all: true, omitted: 0,
     people: [
       {id: 1, name: 'No dates', birth: '', death: '', life_status: 'Unknown', birth_location: '', url: '/people/1/'},
-      {id: 2, name: 'One date', birth: '1988-07-26', death: '', life_status: 'Unknown', birth_location: '', url: '/people/2/'},
+      {id: 2, name: 'One date', birth: '1988-07-26', death: '', life_status: 'Unknown', birth_location: '', thumbnail: '/photos/example/thumbnail/', url: '/people/2/'},
     ], parentages: [], partnerships: [],
   };
+  if (overrides.firstPerson) Object.assign(data.people[0], overrides.firstPerson);
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
@@ -26,9 +27,9 @@ function setup() {
   element('family-tree-data').textContent = JSON.stringify(data);
   element('family-graph').dataset.source = '/tree/data/';
   const document = {getElementById: element, querySelector: () => element('close'), createElement: () => element(Symbol())};
-  let onTap, rendered, options;
+  let onTap, tapSelector, rendered, options;
   const cy = {
-    on(type, selector, handler) { onTap = handler; }, nodes: () => ({unselect() {}}),
+    on(type, selector, handler) { tapSelector = selector; onTap = handler; }, nodes: () => ({unselect() {}}),
     getElementById: id => ({id, length: 1, select() {}}),
     collection: () => ({length: 0, union(node) { return {length: 1, union: this.union}; }}),
     zoom(value) { if (value === undefined) return 1; }, pan(value) { if (value === undefined) return {x: 0, y: 0}; },
@@ -44,13 +45,24 @@ function setup() {
   }
   const code = fs.readFileSync(require.resolve('../static/tree/js/family-tree.js'), 'utf8');
   vm.runInNewContext(code, {document, cytoscape, buildFamilyConnections, URLSearchParams, fetch});
-  return {element, tap: (id, ctrlKey = false) => onTap({target: {data: () => id}, originalEvent: {ctrlKey}}), requests, options, rendered: () => rendered};
+  return {element, tap: (id, ctrlKey = false) => onTap({target: {data: () => id}, originalEvent: {ctrlKey}}), requests, options, tapSelector, rendered: () => rendered};
 }
 
 test('date labels and detail fields are omitted when both dates are unknown', () => {
   const app = setup();
   assert.equal(app.rendered().find(element => element.data.id === 'p1').data.label, 'No dates');
   assert.equal(app.rendered().find(element => element.data.id === 'p2').data.label, 'One date\nb. 1988');
+  assert.equal(app.rendered().find(element => element.data.id === 'portrait-1'), undefined);
+  const portrait = app.rendered().find(element => element.data.id === 'portrait-2');
+  const ribbon = app.rendered().find(element => element.data.id === 'p2');
+  assert.equal(portrait.data.thumbnail, '/photos/example/thumbnail/');
+  assert.equal(portrait.position.x, ribbon.position.x);
+  assert.ok(portrait.position.y < ribbon.position.y);
+  assert.ok(ribbon.data.height >= 52);
+  assert.equal(app.rendered().filter(element => element.data.id.startsWith('tail-') && element.data.id.endsWith('-1')).length, 2);
+  assert.equal(app.options.style.find(item => item.selector === 'node.portrait').style['background-fit'], 'cover');
+  assert.equal(app.options.style.find(item => item.selector === 'node.person').style['text-valign'], 'center');
+  assert.match(app.tapSelector, /node\.portrait/);
   assert.equal(app.options.style.find(item => item.selector === 'edge.parentage').style.label, undefined);
   assert.equal(app.options.style.find(item => item.selector === 'edge.partnership').style.label, undefined);
   app.tap(1);
@@ -59,6 +71,15 @@ test('date labels and detail fields are omitted when both dates are unknown', ()
   app.tap(2);
   assert.equal(app.element('detail-birth').hidden, false);
   assert.equal(app.element('detail-birth').textContent, '1988-07-26');
+});
+
+test('long names expand the ribbon instead of being cut off', () => {
+  const name = 'A very long family name that needs additional room to wrap';
+  const app = setup({firstPerson: {name}});
+  const ribbon = app.rendered().find(element => element.data.id === 'p1');
+  assert.equal(ribbon.data.label, name);
+  assert.ok(ribbon.data.height > 52);
+  assert.equal(app.options.style.find(item => item.selector === 'node.person').style['text-overflow-wrap'], 'anywhere');
 });
 
 test('control-click toggles multiple focal people and clearing them requests everyone', async () => {

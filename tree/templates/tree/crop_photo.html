@@ -1,0 +1,22 @@
+{% extends 'tree/base.html' %}
+{% load static %}
+{% block title %}Adjust thumbnail{% endblock %}
+{% block content %}
+<h1>Adjust thumbnail</h1>
+<p>Frame the photo of {{ photo.person.display_name }}. Drag the preview to reposition it, or use the position and zoom sliders.</p>
+<div class="crop-editor">
+  <div>
+    <canvas id="crop-preview" width="256" height="256" aria-label="Live circular thumbnail preview">Live preview requires JavaScript.</canvas>
+    <img id="crop-source" src="{% url 'photo_file' photo.key %}" alt="" hidden>
+    <p id="crop-preview-status" role="status"></p>
+    <noscript><p>JavaScript is needed for the live preview. You can still adjust the sliders and save.</p><img class="photo-preview" src="{% url 'photo_thumbnail' photo.key %}" alt="Current thumbnail"></noscript>
+  </div>
+  <form method="post" id="crop-form">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {% for field in form %}<div class="crop-control">{{ field.errors }}{{ field.label_tag }}{{ field }}</div>{% endfor %}
+    <p><button type="submit">Save thumbnail</button> <a href="{% url 'person' photo.person_id %}">Cancel</a></p>
+  </form>
+</div>
+<script src="{% static 'tree/js/photo-crop.js' %}" defer></script>
+{% endblock %}

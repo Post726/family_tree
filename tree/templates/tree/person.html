@@ -1,1 +1,39 @@
-{% extends 'tree/base.html' %}{% block content %}<p><a href="{% url 'people' %}">All people</a> ? <a href="{% url 'tree' %}?person={{ person.pk }}&amp;filter=1&amp;ancestors=1&amp;descendants=1">View in tree</a></p><h1>{{ person.display_name }}</h1><p><a href="{% url 'person_edit' person.pk %}">Edit</a> ? <a href="{% url 'person_delete' person.pk %}">Delete</a></p><dl><dt>Maiden name</dt><dd>{{ person.maiden_name|default:'Not recorded' }}</dd><dt>Aliases</dt><dd>{% for alias in person.aliases.all %}{{ alias.name }}{% if not forloop.last %}, {% endif %}{% empty %}Not recorded{% endfor %}</dd>{% if person.birth_date or person.death_date %}<dt>Birth</dt><dd>{{ person.birth_date|default:'Unknown' }}</dd>{% endif %}<dt>Birth location</dt><dd>{{ person.birth_location|default:'Unknown' }}</dd><dt>Life status</dt><dd>{{ person.get_life_status_display }}</dd>{% if person.birth_date or person.death_date %}<dt>Death</dt><dd>{{ person.death_date|default:'Unknown' }}</dd>{% endif %}<dt>Cause of death</dt><dd>{{ person.cause_of_death|default:'Unknown' }}</dd><dt>Biography</dt><dd>{{ person.biography|default:'Not recorded' }}</dd><dt>Medical history</dt><dd>{{ person.medical_history|default:'Not recorded' }}</dd><dt>Notes</dt><dd>{{ person.notes|default:'Not recorded' }}</dd></dl><h2>Parents</h2><ul>{% for link in parents %}<li><a href="{% url 'person' link.parent_id %}">{{ link.parent }}</a> ({{ link.get_kind_display }})</li>{% empty %}<li>Unknown</li>{% endfor %}</ul><h2>Children</h2><ul>{% for link in children %}<li><a href="{% url 'person' link.child_id %}">{{ link.child }}</a> ({{ link.get_kind_display }})</li>{% empty %}<li>None recorded</li>{% endfor %}</ul><h2>Partners</h2><ul>{% for link in partners %}<li>{% if link.person_a_id == person.pk %}<a href="{% url 'person' link.person_b_id %}">{{ link.person_b }}</a>{% else %}<a href="{% url 'person' link.person_a_id %}">{{ link.person_a }}</a>{% endif %} ({{ link.get_status_display }})</li>{% empty %}<li>None recorded</li>{% endfor %}</ul>{% endblock %}
+{% extends 'tree/base.html' %}
+{% block title %}{{ person.display_name }}{% endblock %}
+{% block content %}
+<p><a href="{% url 'people' %}">All people</a> · <a href="{% url 'tree' %}?person={{ person.pk }}&amp;filter=1&amp;ancestors=1&amp;descendants=1">View in tree</a></p>
+<h1>{{ person.display_name }}</h1>
+<p><a href="{% url 'person_edit' person.pk %}">Edit</a> · <a href="{% url 'person_delete' person.pk %}">Delete</a></p>
+<dl>
+  <dt>Maiden name</dt><dd>{{ person.maiden_name|default:'Not recorded' }}</dd>
+  <dt>Aliases</dt><dd>{% for alias in person.aliases.all %}{{ alias.name }}{% if not forloop.last %}, {% endif %}{% empty %}Not recorded{% endfor %}</dd>
+  {% if person.birth_date or person.death_date %}<dt>Birth</dt><dd>{{ person.birth_date|default:'Unknown' }}</dd>{% endif %}
+  <dt>Birth location</dt><dd>{{ person.birth_location|default:'Unknown' }}</dd>
+  <dt>Life status</dt><dd>{{ person.get_life_status_display }}</dd>
+  {% if person.birth_date or person.death_date %}<dt>Death</dt><dd>{{ person.death_date|default:'Unknown' }}</dd>{% endif %}
+  <dt>Cause of death</dt><dd>{{ person.cause_of_death|default:'Unknown' }}</dd>
+  <dt>Biography</dt><dd>{{ person.biography|default:'Not recorded' }}</dd>
+  <dt>Medical history</dt><dd>{{ person.medical_history|default:'Not recorded' }}</dd>
+  <dt>Notes</dt><dd>{{ person.notes|default:'Not recorded' }}</dd>
+</dl>
+<section aria-labelledby="photos-heading">
+  <h2 id="photos-heading">Photos</h2>
+  <div class="photo-grid">
+    {% for photo in photos %}
+    <article class="photo-card">
+      <a href="{% url 'photo_file' photo.key %}"><img src="{% url 'photo_thumbnail' photo.key %}" alt="Photo of {{ person.display_name }}" loading="lazy"></a>
+      {% if photo.is_primary %}<p><strong>Primary photo</strong></p>{% else %}<form action="{% url 'photo_primary' photo.key %}" method="post">{% csrf_token %}<button>Set as primary</button></form>{% endif %}
+      <p><a href="{% url 'photo_crop' photo.key %}">Adjust thumbnail</a></p>
+      <p><a href="{% url 'photo_delete' photo.key %}">Delete photo</a></p>
+    </article>
+    {% empty %}<p>No photos recorded.</p>{% endfor %}
+  </div>
+  <h3>Upload a photo</h3>
+  <form action="{% url 'photo_upload' person.pk %}" method="post" enctype="multipart/form-data">
+    {% csrf_token %}{{ photo_form.as_p }}<button type="submit">Upload photo</button>
+  </form>
+</section>
+<h2>Parents</h2><ul>{% for link in parents %}<li><a href="{% url 'person' link.parent_id %}">{{ link.parent }}</a> ({{ link.get_kind_display }})</li>{% empty %}<li>Unknown</li>{% endfor %}</ul>
+<h2>Children</h2><ul>{% for link in children %}<li><a href="{% url 'person' link.child_id %}">{{ link.child }}</a> ({{ link.get_kind_display }})</li>{% empty %}<li>None recorded</li>{% endfor %}</ul>
+<h2>Partners</h2><ul>{% for link in partners %}<li>{% if link.person_a_id == person.pk %}<a href="{% url 'person' link.person_b_id %}">{{ link.person_b }}</a>{% else %}<a href="{% url 'person' link.person_a_id %}">{{ link.person_a }}</a>{% endif %} ({{ link.get_status_display }})</li>{% empty %}<li>None recorded</li>{% endfor %}</ul>
+{% endblock %}

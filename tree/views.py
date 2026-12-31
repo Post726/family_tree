@@ -1,13 +1,15 @@
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q, Value
+from django.db.models import Q, Value, Prefetch
 from django.db.models.functions import Concat, Replace, Trim
-from django.http import Http404, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
-from .forms import PersonForm, ParentageForm, PartnershipForm, RegistrationForm
-from .models import Person, Parentage, Partnership, UserPersonLink
+from .forms import PersonForm, PhotoCropForm, PhotoUploadForm, ParentageForm, PartnershipForm, RegistrationForm
+from .models import Person, PersonPhoto, Parentage, Partnership, UserPersonLink
+from .photos import delete_photo_files, ensure_thumbnail, photo_path, prepare_photo, write_photo_files
 
 def register(request):
     form = RegistrationForm(request.POST or None)
@@ -29,7 +31,84 @@ def people(request):
 def person(request, pk):
     p = get_object_or_404(Person, pk=pk)
     partners = Partnership.objects.filter(Q(person_a=p) | Q(person_b=p)).select_related('person_a', 'person_b')
-    return render(request, 'tree/person.html', {'person': p, 'parents': p.parent_links.select_related('parent'), 'children': p.children_links.select_related('child'), 'partners': partners})
+    return render(request, 'tree/person.html', {'person': p, 'parents': p.parent_links.select_related('parent'), 'children': p.children_links.select_related('child'), 'partners': partners, 'photos': p.photos.all(), 'photo_form': PhotoUploadForm()})
+
+@login_required
+@require_http_methods(['POST'])
+def upload_photo(request, pk):
+    owner = get_object_or_404(Person, pk=pk)
+    form = PhotoUploadForm(request.POST, request.FILES)
+    if getattr(request, 'photo_upload_too_large', False):
+        return HttpResponse('The photo must be no larger than 5 MB.', status=413, content_type='text/plain')
+    if form.is_valid():
+        try:
+            extension, full = prepare_photo(form.cleaned_data['image'])
+        except ValidationError as exc:
+            form.add_error('image', exc)
+        else:
+            photo = PersonPhoto(person=owner, extension=extension)
+            written = False
+            try:
+                with transaction.atomic():
+                    photo.is_primary = not owner.photos.filter(is_primary=True).exists()
+                    write_photo_files(photo.key, extension, full)
+                    written = True
+                    photo.save()
+            except BaseException:
+                if written:
+                    delete_photo_files(photo.key, extension)
+                raise
+            return redirect('photo_crop', key=photo.key)
+    partners = Partnership.objects.filter(Q(person_a=owner) | Q(person_b=owner)).select_related('person_a', 'person_b')
+    return render(request, 'tree/person.html', {'person': owner, 'parents': owner.parent_links.select_related('parent'), 'children': owner.children_links.select_related('child'), 'partners': partners, 'photos': owner.photos.all(), 'photo_form': form}, status=400)
+
+@login_required
+@require_http_methods(['GET'])
+def photo_file(request, key, thumbnail=False):
+    photo = get_object_or_404(PersonPhoto, key=key)
+    try:
+        image_file = (ensure_thumbnail(photo) if thumbnail else photo_path(photo.key, photo.extension)).open('rb')
+    except (OSError, ValueError):
+        raise Http404
+    response = FileResponse(image_file, content_type='image/png' if thumbnail or photo.extension == 'png' else 'image/jpeg')
+    response['Content-Disposition'] = f'inline; filename="photo.{"png" if thumbnail else photo.extension}"'
+    response['Cache-Control'] = 'private, no-store'
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def crop_photo(request, key):
+    photo = get_object_or_404(PersonPhoto.objects.select_related('person'), key=key)
+    form = PhotoCropForm(request.POST or None, instance=photo)
+    if request.method == 'POST' and form.is_valid():
+        PersonPhoto.objects.filter(pk=photo.pk).update(**{field: form.cleaned_data[field] for field in ('crop_x', 'crop_y', 'crop_zoom')})
+        return redirect('person', pk=photo.person_id)
+    return render(request, 'tree/crop_photo.html', {'photo': photo, 'form': form})
+
+@login_required
+@require_http_methods(['POST'])
+def primary_photo(request, key):
+    photo = get_object_or_404(PersonPhoto, key=key)
+    with transaction.atomic():
+        PersonPhoto.objects.filter(person=photo.person, is_primary=True).exclude(pk=photo.pk).update(is_primary=False)
+        PersonPhoto.objects.filter(pk=photo.pk).update(is_primary=True)
+    return redirect('person', pk=photo.person_id)
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def delete_photo(request, key):
+    photo = get_object_or_404(PersonPhoto.objects.select_related('person'), key=key)
+    if request.method == 'POST':
+        person_id, was_primary = photo.person_id, photo.is_primary
+        with transaction.atomic():
+            photo.delete()
+            if was_primary:
+                next_photo = PersonPhoto.objects.filter(person_id=person_id).order_by('created_at', 'pk').first()
+                if next_photo:
+                    PersonPhoto.objects.filter(pk=next_photo.pk).update(is_primary=True)
+        return redirect('person', pk=person_id)
+    return render(request, 'tree/delete_photo.html', {'photo': photo})
 
 def family_scope(focal_id, parentages, partnerships, ancestors=True, descendants=True):
     """Return selected blood/other parentage relatives and their immediate partners."""
@@ -57,7 +136,7 @@ def family_scope(focal_id, parentages, partnerships, ancestors=True, descendants
     return included
 
 def tree_context(request):
-    people = list(Person.objects.all())
+    people = list(Person.objects.prefetch_related(Prefetch('photos', queryset=PersonPhoto.objects.filter(is_primary=True), to_attr='primary_photos')))
     people.sort(key=lambda person: (person.display_name.casefold(), person.pk))
     parentages = list(Parentage.objects.all())
     partnerships = list(Partnership.objects.all())
@@ -82,7 +161,7 @@ def tree_context(request):
     visible = [p for p in people if p.pk in included]
     edges = [{'parent': r.parent_id, 'child': r.child_id, 'kind': r.get_kind_display()} for r in parentages if r.parent_id in included and r.child_id in included]
     partners = [{'a': r.person_a_id, 'b': r.person_b_id, 'status': r.get_status_display()} for r in partnerships if r.person_a_id in included and r.person_b_id in included]
-    data = {'foci': [p.pk for p in foci], 'ancestors': ancestors, 'descendants': descendants, 'show_all': show_all, 'omitted': len(people) - len(visible), 'people': [{'id': p.pk, 'name': p.display_name, 'birth': p.birth_date, 'death': p.death_date, 'life_status': p.get_life_status_display(), 'birth_location': p.birth_location, 'url': reverse('person', args=[p.pk])} for p in visible], 'parentages': edges, 'partnerships': partners}
+    data = {'foci': [p.pk for p in foci], 'ancestors': ancestors, 'descendants': descendants, 'show_all': show_all, 'omitted': len(people) - len(visible), 'people': [{'id': p.pk, 'name': p.display_name, 'birth': p.birth_date, 'death': p.death_date, 'life_status': p.get_life_status_display(), 'birth_location': p.birth_location, 'thumbnail': reverse('photo_thumbnail', args=[p.primary_photos[0].key]) if p.primary_photos else '', 'url': reverse('person', args=[p.pk])} for p in visible], 'parentages': edges, 'partnerships': partners}
     return {'people': people, 'visible': visible, 'data': data, 'foci': foci, 'association': association}
 
 @login_required

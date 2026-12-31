@@ -1,8 +1,14 @@
 import calendar
 import re
+import uuid
+import logging
+from decimal import Decimal
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator, MaxValueValidator
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 
 def validate_partial_date(value):
     if not value:
@@ -54,6 +60,32 @@ class PersonAlias(models.Model):
 
     def __str__(self):
         return self.name
+
+class PersonPhoto(models.Model):
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name='photos')
+    key = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    extension = models.CharField(max_length=4, choices=[('jpg', 'JPEG'), ('png', 'PNG')])
+    is_primary = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    crop_x = models.DecimalField(max_digits=4, decimal_places=3, default=Decimal('0.500'), validators=[MinValueValidator(Decimal('0')), MaxValueValidator(Decimal('1'))])
+    crop_y = models.DecimalField(max_digits=4, decimal_places=3, default=Decimal('0.500'), validators=[MinValueValidator(Decimal('0')), MaxValueValidator(Decimal('1'))])
+    crop_zoom = models.DecimalField(max_digits=3, decimal_places=2, default=Decimal('1.00'), validators=[MinValueValidator(Decimal('1')), MaxValueValidator(Decimal('4'))])
+
+    class Meta:
+        ordering = ['-is_primary', 'created_at', 'pk']
+        constraints = [models.UniqueConstraint(fields=['person'], condition=models.Q(is_primary=True), name='one_primary_photo_per_person')]
+
+
+@receiver(post_delete, sender=PersonPhoto)
+def remove_photo_files_after_commit(sender, instance, using, **kwargs):
+    from .photos import delete_photo_files
+    key, extension = instance.key, instance.extension
+    def remove_files():
+        try:
+            delete_photo_files(key, extension)
+        except (OSError, ValueError):
+            logging.getLogger(__name__).warning('Could not remove a deleted photo file; check private photo storage.')
+    transaction.on_commit(remove_files, using=using)
 
 class UserPersonLink(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='tree_link')

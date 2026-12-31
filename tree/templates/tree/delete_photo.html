@@ -1,0 +1,8 @@
+{% extends 'tree/base.html' %}
+{% block title %}Delete photo{% endblock %}
+{% block content %}
+<h1>Delete photo?</h1>
+<p>This permanently deletes this photo of {{ photo.person.display_name }} and its thumbnail.{% if photo.is_primary %} If other photos exist, the oldest one will become the primary photo.{% endif %}</p>
+<img class="photo-preview" src="{% url 'photo_thumbnail' photo.key %}" alt="Photo of {{ photo.person.display_name }}">
+<form method="post">{% csrf_token %}<button>Delete photo</button> <a href="{% url 'person' photo.person_id %}">Cancel</a></form>
+{% endblock %}
