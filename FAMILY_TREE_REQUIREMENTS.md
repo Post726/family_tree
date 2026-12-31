@@ -2,11 +2,23 @@
 
 Status: draft · Version: 1.0
 
+While status is draft there is no need to maintain migration capability through upgrades. Breaking changes are allowed and the database can be cleared as needed.
+
 ## Purpose and maintenance
 
 Build a self-hosted, interactive family history application for a personal Git repository. This document is the source of truth for product requirements. When it changes, Codex should compare the new requirements with the existing implementation, make the necessary compatible changes, add or update meaningful tests, and document migrations and any new configuration. Record unresolved decisions here; do not silently discard existing data. Keep setup and operational documentation current in the application repository's README.
 
 The visual layout should be a **pedigree-style family tree**.
+
+## Visual style
+
+Apply this style consistently when creating or updating application pages and shared components:
+
+- Use sage as the dominant color, charcoal as the secondary color, and terracotta as an accent. Favor muted, natural shades and a warm, welcoming family-history aesthetic.
+- Use `tree/static/tree/images/tree-of-life.png` as the canonical logo throughout the application. It is a transparent-background adaptation of the owner's supplied tree-of-life image. Keep it recognizable at small sizes and consistent with the palette.
+- Apply a subtle warm paper-grain texture across the main page canvas. The texture should remain understated and not interfere with reading or controls.
+- Frame content cards with delicate botanical leaf borders that match the palette. Keep the decoration light enough that content remains the focus.
+- Maintain readable contrast, visible keyboard focus, accessible controls and responsive layouts on desktop and mobile. Decorative texture and borders should not convey information or interfere with interaction.
 
 ## Technology choice
 
@@ -33,15 +45,17 @@ Django's built-in SQLite support avoids a separate database service; SQLite is s
 ## People and relationships
 
 - Create, view, edit and delete people, with confirmation before deletion and a clear explanation of effects on relationships and photos. Validate input and use transactions where appropriate.
-- Support name (including alternate names), biography, birth and death dates, cause of death, birth location, medical history, photos, and notes. Dates can be unknown or partial (year, month and year, or full date); do not invent missing values. Death information may be unknown. Handle living people and missing photographs gracefully.
-- Model people and relationships separately. Support parent–child and partner relationships, multiple partners, adoption or other parentage types, and unknown parents. Allow editing and removal without duplicating people. Prevent self-relationships, duplicate relationships and ancestry cycles; allow incomplete family information. Do not assume gender, marriage, or exactly two parents.
+- Support first, middle, and last names, a maiden name and multiple aliases, biography, birth and death dates, life status, cause of death, birth location, medical history, photos, and notes. Use automatically generated numeric database IDs. Dates can be unknown or partial (year, month and year, or full date); do not invent missing values. Allow a person to be recorded as deceased when their death date is unknown. Death information may be unknown. Handle living people and missing photographs gracefully.
+- Model people and relationships separately. Support parent–child and partner relationships, multiple partners, adoption or other parentage types, and unknown parents. Record partnership status, including married, divorced, and unknown, without assuming a partnership is a marriage. Allow editing and removal without duplicating people. Prevent self-relationships, duplicate relationships and ancestry cycles; allow incomplete family information. Do not assume gender, marriage, or exactly two parents.
 - Provide a searchable, sortable people list and a dedicated page for each person containing their details, photos and linked relatives. Make it easy to navigate back to the tree. Clearly distinguish unknown values from empty fields.
 - Allow multiple image uploads per person, selection of a primary image, and deletion with confirmation. Preserve original images or document any transformations; generate thumbnails for the tree. Validate file contents and size, accept only explicitly supported image formats, safely decode and re-encode images, strip metadata where practical, generate server-side filenames, and store uploads outside executable and public static directories. Serve them only through authorized routes.
 
 ## Tree and export
 
-- Display an interactive pedigree-style tree with parent–child connections and partners, handling multiple branches and incomplete data. Each node shows the person's name, birth and death years when known, and primary thumbnail when available. Clicking a node opens the person's dedicated page. Provide pan and zoom, a way to center or reset the view, and usable navigation on touch screens and with a keyboard. Ensure text alternatives and accessible controls.
-- Allow users to select a person as the starting point and explore ancestors and descendants. Clearly indicate when branches are omitted or collapsed. The layout must remain understandable for multiple partners, adoption and missing dates or parents; document any scale limits.
+- Display an interactive pedigree-style tree with parent–child connections and partners, handling multiple branches and incomplete data. Each node shows the person's name, birth and death years when known, and primary thumbnail when available. If both birth and death dates are unknown, show neither. Selecting a node opens a summary tile with a link to the person's dedicated page. Do not display relationship labels on lines. Use most of the page for the tree and do not show a people or relationship list beneath it. Provide pan, zoom, center, and reset using keyboard and mouse or touch gestures rather than toolbar buttons. Ensure text alternatives and accessible interaction.
+- Where a child has multiple visible recorded parents, connect the child to a shared line joining those parents, using the partnership line when there is a recorded partnership. A child with one visible parent connects directly to that parent; do not infer a partnership when none is recorded.
+- Allow users to select multiple focal people using Ctrl-click (Command-click on macOS), and remove them the same way. With no focal people selected, show everyone. Allow equivalent keyboard and touch interaction. Independently toggle ancestor and descendant inclusion with keyboard shortcuts. Clearly indicate when branches are omitted or collapsed. The layout must remain understandable for multiple partners, adoption and missing dates or parents; document any scale limits.
+- Allow each approved user to link their account to a person. When linked, center the initial tree on that person and include their ancestors and descendants by default. Include immediate partners of included people for relationship context.
 - Generate a downloadable PDF for a selected person and their family tree, including a readable tree and a configurable selection of person details and photos. Make inclusion of medical history and cause of death explicit, defaulting to excluded. Include the selected scope and generation date. Paginate or tile large trees with legible labels; do not silently truncate. Generate exports on the server without relying on external services, authorize every export, and avoid retaining generated files longer than needed.
 
 ## Security and privacy

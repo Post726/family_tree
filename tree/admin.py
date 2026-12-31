@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
 from django.contrib.sessions.models import Session
-from .models import Person, Parentage, Partnership
+from .models import Person, PersonAlias, Parentage, Partnership
 
 @admin.action(description='Revoke all sessions for selected users')
 def revoke_sessions(modeladmin, request, queryset):
@@ -16,4 +16,12 @@ class FamilyUserAdmin(UserAdmin):
     actions = [revoke_sessions]
     list_display = ('username', 'is_active', 'is_staff', 'date_joined')
 
-admin.site.register([Person, Parentage, Partnership])
+class PersonAliasInline(admin.TabularInline):
+    model = PersonAlias
+    extra = 1
+
+@admin.register(Person)
+class PersonAdmin(admin.ModelAdmin):
+    inlines = [PersonAliasInline]
+
+admin.site.register([Parentage, Partnership])

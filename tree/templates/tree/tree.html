@@ -1,0 +1,35 @@
+{% extends 'tree/base.html' %}
+{% load static %}
+{% block title %}Family tree{% endblock %}
+{% block main_class %}tree-page{% endblock %}
+{% block content %}
+<div class="tree-heading">
+  <h1>Family tree</h1>
+  <a href="{% url 'link_person' %}">{% if association %}Change my person{% else %}Link myself to a person{% endif %}</a>
+  <details class="tree-help"><summary>Tree shortcuts</summary><p id="tree-instructions">Ctrl-click a person (Command-click on Mac) to add or remove a focal person. Click a person for details. Drag to pan; scroll or pinch to zoom. With the tree focused, use arrow keys to pan, + and − to zoom, 0 to fit, C to center, A to toggle ancestors, and D to toggle descendants. Tab to the keyboard person selector to open details and change focus without a mouse. On touch devices, select a person and use the focal action in their details.</p></details>
+</div>
+{% if people %}
+<p id="tree-status" class="tree-status" role="status" aria-live="polite"></p>
+<div class="tree-stage">
+  <div id="family-graph" tabindex="0" role="region" aria-label="Interactive family tree" aria-describedby="tree-instructions tree-status" data-source="{% url 'tree_data' %}"></div>
+  <div class="tree-a11y-selector">
+    <label for="tree-keyboard-person">Choose a person for details</label>
+    <select id="tree-keyboard-person">{% for p in visible %}<option value="{{ p.pk }}">{{ p.display_name }}</option>{% endfor %}</select>
+    <button type="button" id="tree-keyboard-details">Show details</button>
+  </div>
+  <section id="tree-details" class="tree-details" aria-live="polite" hidden>
+    <button type="button" class="tree-details-close" aria-label="Close person details">×</button>
+    <h2 id="detail-name"></h2>
+    <dl><dt id="detail-birth-label" hidden>Birth</dt><dd id="detail-birth" hidden></dd><dt>Life status</dt><dd id="detail-status"></dd><dt id="detail-death-label" hidden>Death</dt><dd id="detail-death" hidden></dd><dt>Birth location</dt><dd id="detail-location"></dd></dl>
+    <p><button type="button" id="detail-focus"></button></p>
+    <p><a id="detail-link" href="{% url 'people' %}">View full person details</a></p>
+  </section>
+</div>
+<div class="visually-hidden" id="tree-text-alternative" aria-label="People and relationships in the current tree"></div>
+<noscript><p>The interactive tree requires JavaScript. You can browse <a href="{% url 'people' %}">people and their relatives</a> instead.</p></noscript>
+{{ data|json_script:'family-tree-data' }}
+<script src="{% static 'tree/vendor/cytoscape-3.35.1.min.js' %}" defer></script>
+<script src="{% static 'tree/js/family-connections.js' %}" defer></script>
+<script src="{% static 'tree/js/family-tree.js' %}" defer></script>
+{% else %}<p>No people have been added yet. <a href="{% url 'person_new' %}">Add the first person</a> to start your tree.</p>{% endif %}
+{% endblock %}

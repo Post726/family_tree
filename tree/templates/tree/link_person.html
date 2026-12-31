@@ -1,0 +1,11 @@
+{% extends 'tree/base.html' %}
+{% block title %}My person{% endblock %}
+{% block content %}
+<h1>My person</h1>
+<p>Choose the person who represents you. Your tree will open centered on them and show their ancestors and descendants. This choice only changes your own default view.</p>
+<form method="post">{% csrf_token %}
+  <label for="person">Person</label>
+  <select id="person" name="person"><option value="">No linked person</option>{% for p in people %}<option value="{{ p.pk }}" {% if association.person_id == p.pk %}selected{% endif %}>{{ p.display_name }}</option>{% endfor %}</select>
+  <p><button type="submit">Save</button> <a href="{% url 'tree' %}">Cancel</a></p>
+</form>
+{% endblock %}

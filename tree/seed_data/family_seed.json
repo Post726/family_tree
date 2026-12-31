@@ -1,0 +1,112 @@
+{
+  "people": [
+    {
+      "first_name": "Jason",
+      "last_name": "Post",
+      "birth_date": "1988-07-26",
+      "id": 1
+    },
+    {
+      "first_name": "Danielle",
+      "last_name": "Post",
+      "birth_date": "1988-04-27",
+      "id": 2,
+      "maiden_name": "Lopinski"
+    },
+    {
+      "first_name": "Abigail",
+      "last_name": "Post",
+      "birth_date": "2023-07-12",
+      "id": 3
+    },
+    {
+      "first_name": "Bridget",
+      "last_name": "Post",
+      "birth_date": "2025-09-16",
+      "id": 4
+    },
+    {
+      "first_name": "Cathy",
+      "last_name": "Post",
+      "id": 5
+    },
+    {
+      "first_name": "Gary",
+      "last_name": "Post",
+      "id": 6
+    },
+    {
+      "first_name": "Patricia",
+      "last_name": "Lopinski",
+      "id": 7,
+      "maiden_name": "Kosa"
+    },
+    {
+      "first_name": "Chester",
+      "last_name": "Lopinski",
+      "life_status": "deceased",
+      "id": 8
+    },
+    {
+      "first_name": "Phillip",
+      "last_name": "Haly",
+      "id": 9
+    }
+  ],
+  "parentages": [
+    {
+      "parent": 1,
+      "child": 3
+    },
+    {
+      "parent": 2,
+      "child": 3
+    },
+    {
+      "parent": 1,
+      "child": 4
+    },
+    {
+      "parent": 2,
+      "child": 4
+    },
+    {
+      "parent": 5,
+      "child": 1
+    },
+    {
+      "parent": 6,
+      "child": 1
+    },
+    {
+      "parent": 7,
+      "child": 2
+    },
+    {
+      "parent": 8,
+      "child": 2
+    }
+  ],
+  "partnerships": [
+    {
+      "a": 1,
+      "b": 2,
+      "status": "married"
+    },
+    {
+      "a": 5,
+      "b": 6,
+      "status": "married"
+    },
+    {
+      "a": 7,
+      "b": 8,
+      "status": "divorced"
+    },
+    {
+      "a": 7,
+      "b": 9,
+      "status": "married"
+    }
+  ]
+}

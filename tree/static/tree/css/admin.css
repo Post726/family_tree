@@ -1,0 +1,18 @@
+html[data-theme], html {
+  --primary: #526d53;
+  --secondary: #344c3a;
+  --accent: #f5eee3;
+  --link-fg: #38583e;
+  --link-hover-color: #713b2a;
+  --button-bg: #344c3a;
+  --button-hover-bg: #24372a;
+  --default-button-bg: #965038;
+  --default-button-hover-bg: #713b2a;
+}
+body { background: #f5f1e8 url('../images/paper-grain.svg'); color: #292f2a; }
+#header { background: #d3dfcf; color: #293e30; }
+#header a:link, #header a:visited { color: #293e30; }
+.family-admin-brand { display: inline-flex; align-items: center; gap: .6rem; font-family: Georgia, serif; }
+.family-admin-brand img { object-fit: contain; }
+.module, .inline-group { background: #fffdf8; border: 1px solid #b7c4b2; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #a14f36; outline-offset: 2px; }

@@ -1,9 +1,13 @@
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import Q, Value
+from django.db.models.functions import Concat, Replace, Trim
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from .forms import PersonForm, ParentageForm, PartnershipForm, RegistrationForm
-from .models import Person, Parentage, Partnership
+from .models import Person, Parentage, Partnership, UserPersonLink
 
 def register(request):
     form = RegistrationForm(request.POST or None)
@@ -17,7 +21,8 @@ def people(request):
     query = request.GET.get('q', '').strip()[:200]
     order = request.GET.get('sort', 'name')
     if order not in ('name', '-name', 'birth_date', '-birth_date'): order = 'name'
-    rows = Person.objects.filter(Q(name__icontains=query) | Q(alternate_names__icontains=query)).order_by(order, 'pk')
+    named = Person.objects.annotate(sort_name=Trim(Replace(Concat('first_name', Value(' '), 'middle_name', Value(' '), 'last_name'), Value('  '), Value(' '))))
+    rows = named.filter(Q(sort_name__icontains=query) | Q(first_name__icontains=query) | Q(middle_name__icontains=query) | Q(last_name__icontains=query) | Q(maiden_name__icontains=query) | Q(aliases__name__icontains=query)).distinct().order_by({'name': 'sort_name', '-name': '-sort_name'}.get(order, order), 'pk')
     return render(request, 'tree/people.html', {'people': rows, 'query': query})
 
 @login_required
@@ -26,12 +31,94 @@ def person(request, pk):
     partners = Partnership.objects.filter(Q(person_a=p) | Q(person_b=p)).select_related('person_a', 'person_b')
     return render(request, 'tree/person.html', {'person': p, 'parents': p.parent_links.select_related('parent'), 'children': p.children_links.select_related('child'), 'partners': partners})
 
+def family_scope(focal_id, parentages, partnerships, ancestors=True, descendants=True):
+    """Return selected blood/other parentage relatives and their immediate partners."""
+    included = {focal_id}
+    parents_by_child, children_by_parent = {}, {}
+    for link in parentages:
+        parents_by_child.setdefault(link.child_id, []).append(link.parent_id)
+        children_by_parent.setdefault(link.parent_id, []).append(link.child_id)
+    for enabled, reverse_direction in ((ancestors, True), (descendants, False)):
+        if not enabled:
+            continue
+        seen, queue = {focal_id}, [focal_id]
+        while queue:
+            current = queue.pop()
+            connections = parents_by_child if reverse_direction else children_by_parent
+            for end in connections.get(current, []):
+                if end not in seen:
+                    seen.add(end)
+                    queue.append(end)
+        included.update(seen)
+    relatives = set(included)
+    for link in partnerships:
+        if link.person_a_id in relatives or link.person_b_id in relatives:
+            included.update((link.person_a_id, link.person_b_id))
+    return included
+
+def tree_context(request):
+    people = list(Person.objects.all())
+    people.sort(key=lambda person: (person.display_name.casefold(), person.pk))
+    parentages = list(Parentage.objects.all())
+    partnerships = list(Partnership.objects.all())
+    association = UserPersonLink.objects.filter(user=request.user).first()
+    by_id = {str(p.pk): p for p in people}
+    if request.GET.get('scope') == 'all':
+        selected = []
+    elif 'focus' in request.GET:
+        selected = list(dict.fromkeys(request.GET.getlist('focus')))
+    elif request.GET.get('person'):
+        selected = [request.GET['person']]
+    else:
+        selected = [str(association.person_id)] if association else []
+    if any(identifier not in by_id for identifier in selected):
+        raise Http404
+    foci = [by_id[identifier] for identifier in selected]
+    show_all = not foci
+    filtered = request.GET.get('filter') == '1'
+    ancestors = request.GET.get('ancestors') == '1' if filtered else True
+    descendants = request.GET.get('descendants') == '1' if filtered else True
+    included = {p.pk for p in people} if show_all else set().union(*(family_scope(p.pk, parentages, partnerships, ancestors, descendants) for p in foci))
+    visible = [p for p in people if p.pk in included]
+    edges = [{'parent': r.parent_id, 'child': r.child_id, 'kind': r.get_kind_display()} for r in parentages if r.parent_id in included and r.child_id in included]
+    partners = [{'a': r.person_a_id, 'b': r.person_b_id, 'status': r.get_status_display()} for r in partnerships if r.person_a_id in included and r.person_b_id in included]
+    data = {'foci': [p.pk for p in foci], 'ancestors': ancestors, 'descendants': descendants, 'show_all': show_all, 'omitted': len(people) - len(visible), 'people': [{'id': p.pk, 'name': p.display_name, 'birth': p.birth_date, 'death': p.death_date, 'life_status': p.get_life_status_display(), 'birth_location': p.birth_location, 'url': reverse('person', args=[p.pk])} for p in visible], 'parentages': edges, 'partnerships': partners}
+    return {'people': people, 'visible': visible, 'data': data, 'foci': foci, 'association': association}
+
+@login_required
+def family_tree(request):
+    return render(request, 'tree/tree.html', tree_context(request))
+
+@login_required
+def family_tree_data(request):
+    response = JsonResponse(tree_context(request)['data'])
+    response['Cache-Control'] = 'no-store'
+    return response
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def link_person(request):
+    people = sorted(Person.objects.all(), key=lambda p: (p.display_name.casefold(), p.pk))
+    association = UserPersonLink.objects.filter(user=request.user).first()
+    if request.method == 'POST':
+        chosen = request.POST.get('person', '')
+        if not chosen:
+            UserPersonLink.objects.filter(user=request.user).delete()
+        else:
+            person = next((p for p in people if str(p.pk) == chosen), None)
+            if not person:
+                raise Http404
+            UserPersonLink.objects.update_or_create(user=request.user, defaults={'person': person})
+        return redirect('tree')
+    return render(request, 'tree/link_person.html', {'people': people, 'association': association})
+
 @login_required
 def edit_person(request, pk=None):
     obj = get_object_or_404(Person, pk=pk) if pk else None
     form = PersonForm(request.POST or None, instance=obj)
     if request.method == 'POST' and form.is_valid():
-        obj = form.save()
+        with transaction.atomic():
+            obj = form.save()
         return redirect('person', pk=obj.pk)
     return render(request, 'tree/form.html', {'form': form, 'title': 'Edit person' if obj else 'Add person'})
 

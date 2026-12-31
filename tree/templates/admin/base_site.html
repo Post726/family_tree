@@ -1,0 +1,11 @@
+{% extends 'admin/base_site.html' %}
+{% load static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'tree/css/admin.css' %}">
+{% endblock %}
+
+{% block branding %}
+  <div id="site-name"><a class="family-admin-brand" href="{% url 'admin:index' %}"><img src="{% static 'tree/images/tree-of-life.png' %}" alt="" width="40" height="40"> Family history administration</a></div>
+{% endblock %}

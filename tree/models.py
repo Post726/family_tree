@@ -1,6 +1,7 @@
 import calendar
 import re
 from django.core.exceptions import ValidationError
+from django.conf import settings
 from django.db import models
 
 def validate_partial_date(value):
@@ -15,19 +16,51 @@ def validate_partial_date(value):
         raise ValidationError('Enter a valid date.')
 
 class Person(models.Model):
-    name = models.CharField(max_length=200)
-    alternate_names = models.CharField(max_length=500, blank=True)
+    first_name = models.CharField(max_length=100, blank=True)
+    middle_name = models.CharField(max_length=100, blank=True)
+    last_name = models.CharField(max_length=100, blank=True)
+    maiden_name = models.CharField(max_length=100, blank=True)
     biography = models.TextField(blank=True)
     birth_date = models.CharField(max_length=10, blank=True, validators=[validate_partial_date], help_text='Unknown, YYYY, YYYY-MM or YYYY-MM-DD')
     death_date = models.CharField(max_length=10, blank=True, validators=[validate_partial_date], help_text='Unknown, YYYY, YYYY-MM or YYYY-MM-DD')
+    life_status = models.CharField(max_length=12, choices=[('unknown', 'Unknown'), ('living', 'Living'), ('deceased', 'Deceased')], default='unknown')
     birth_location = models.CharField(max_length=300, blank=True)
     cause_of_death = models.TextField(blank=True)
     medical_history = models.TextField(blank=True)
     notes = models.TextField(blank=True)
     class Meta:
+        ordering = ['first_name', 'middle_name', 'last_name', 'pk']
+    def __str__(self):
+        return self.display_name
+
+    @property
+    def display_name(self):
+        return ' '.join(part.strip() for part in (self.first_name, self.middle_name, self.last_name) if part.strip())
+
+    def clean(self):
+        super().clean()
+        if not any(part.strip() for part in (self.first_name, self.middle_name, self.last_name)):
+            raise ValidationError('Enter at least one name.')
+        if self.life_status == 'living' and self.death_date:
+            raise ValidationError({'life_status': 'A person with a death date cannot be marked as living.'})
+
+class PersonAlias(models.Model):
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name='aliases')
+    name = models.CharField(max_length=200)
+
+    class Meta:
         ordering = ['name', 'pk']
+        constraints = [models.UniqueConstraint(fields=['person', 'name'], name='unique_person_alias')]
+
     def __str__(self):
         return self.name
+
+class UserPersonLink(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='tree_link')
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name='linked_users')
+
+    def __str__(self):
+        return f'{self.user} — {self.person}'
 
 class Parentage(models.Model):
     parent = models.ForeignKey(Person, on_delete=models.CASCADE, related_name='children_links')
@@ -51,6 +84,7 @@ class Parentage(models.Model):
 class Partnership(models.Model):
     person_a = models.ForeignKey(Person, on_delete=models.CASCADE, related_name='partners_a')
     person_b = models.ForeignKey(Person, on_delete=models.CASCADE, related_name='partners_b')
+    status = models.CharField(max_length=12, choices=[('unknown', 'Unknown'), ('partnered', 'Partnered'), ('married', 'Married'), ('divorced', 'Divorced')], default='unknown')
     class Meta:
         constraints = [models.UniqueConstraint(fields=['person_a', 'person_b'], name='unique_partnership'), models.CheckConstraint(condition=models.Q(person_a__lt=models.F('person_b')), name='ordered_partners')]
     def clean(self):
@@ -59,4 +93,4 @@ class Partnership(models.Model):
         if self.person_a_id == self.person_b_id: raise ValidationError('A person cannot be their own partner.')
         if self.person_a_id > self.person_b_id: self.person_a_id, self.person_b_id = self.person_b_id, self.person_a_id
         if Partnership.objects.filter(person_a_id=self.person_a_id, person_b_id=self.person_b_id).exclude(pk=self.pk).exists(): raise ValidationError('This partnership already exists.')
-    def __str__(self): return f'{self.person_a} & {self.person_b}'
+    def __str__(self): return f'{self.person_a} & {self.person_b} ({self.get_status_display()})'
